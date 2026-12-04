@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">jullynbr</string>
+    <string name="title_activity_main">jullynbr</string>
+    <string name="package_name">br.com.jullynbr.app</string>
+    <string name="custom_url_scheme">br.com.jullynbr.app</string>
+</resources>
