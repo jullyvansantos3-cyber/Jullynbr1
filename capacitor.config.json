@@ -1,9 +1,9 @@
 {
-  "appId": "com.jullynbr.iptv",
+  "appId": "com.jullynbr.app",
   "appName": "jullynbr",
   "webDir": "www",
   "server": {
-    "androidScheme": "http",
+    "androidScheme": "https",
     "cleartext": true
   },
   "plugins": {
