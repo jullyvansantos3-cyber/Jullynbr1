@@ -9,12 +9,12 @@
     :root {
       --bg: #06080f;
       --surface: #0e1320;
-      --card: #151c2e;
+      --card: #131929;
       --accent: #e11d48;
       --accent2: #9333ea;
       --text: #f8fafc;
       --muted: #94a3b8;
-      --border: rgba(255, 255, 255, 0.09);
+      --border: rgba(255, 255, 255, 0.08);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -31,7 +31,7 @@
       position: sticky; top: 0; z-index: 30;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 12px 16px;
-      background: rgba(6, 8, 15, 0.94);
+      background: rgba(6, 8, 15, 0.95);
       border-bottom: 1px solid var(--border);
     }
     .brand { display: flex; align-items: center; gap: 10px; }
@@ -60,6 +60,7 @@
       color: #fff; border: none; border-radius: 10px;
       padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-secondary {
       background: var(--card); color: var(--text); border: 1px solid var(--border);
       border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -113,6 +114,7 @@
     .banner {
       margin-top: 10px; padding: 10px 12px; border-radius: 10px;
       font-size: 12px; font-weight: 600; border: 1px solid var(--border); display: none;
+      word-break: break-word;
     }
     .banner.show { display: block; }
     .banner.info { background: #172554; color: #bfdbfe; }
@@ -136,23 +138,33 @@
     }
     .sec-head h2 { margin: 0; font-size: 14px; font-weight: 800; }
     .sec-head span { font-size: 11px; color: var(--muted); }
-    .list-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
-    .list-grid.poster-mode { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    /* Lista compacta estilo Televizo */
+    .list-grid { display: flex; flex-direction: column; gap: 6px; }
+    .list-grid.poster-mode { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .item-card {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
+      padding: 8px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
       cursor: pointer;
     }
-    .item-card.active { border-color: var(--accent); }
+    .item-card.active { border-color: var(--accent); background: #1b172b; }
+    .ch-num {
+      font-size: 11px; font-weight: 800; color: var(--muted);
+      min-width: 24px; text-align: right; flex-shrink: 0;
+    }
     .item-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
     .thumb {
-      width: 42px; height: 42px; border-radius: 10px; background: #090d18;
+      width: 38px; height: 38px; border-radius: 8px; background: #090d18;
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-      overflow: hidden; font-size: 12px; font-weight: 800; color: #fda4af;
+      overflow: hidden; font-size: 11px; font-weight: 800; color: #fda4af;
     }
     .thumb img { width: 100%; height: 100%; object-fit: contain; }
     .item-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .item-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .live-pill {
+      font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 6px;
+      background: rgba(34, 197, 94, 0.14); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3);
+      flex-shrink: 0;
+    }
     .poster-card {
       border-radius: 12px; background: var(--card); border: 1px solid var(--border);
       overflow: hidden; cursor: pointer; display: flex; flex-direction: column;
@@ -239,14 +251,14 @@
         <input id="xtUser" type="text" required class="field" placeholder="Usuário" />
         <input id="xtPass" type="password" required class="field" placeholder="Senha" />
       </div>
-      <button type="submit" class="btn-primary">Carregar Lista Xtream</button>
+      <button id="btnSubmitXtream" type="submit" class="btn-primary">Carregar Lista Xtream</button>
     </form>
 
     <form id="formM3u" class="form-col hidden">
       <input id="m3uUrl" type="url" class="field" placeholder="Cole o link da lista M3U / M3U8..." />
       <input id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain" class="field" />
       <textarea id="m3uRaw" rows="2" class="field" placeholder="Ou cole o texto #EXTM3U..."></textarea>
-      <button type="submit" class="btn-primary">Importar Lista M3U</button>
+      <button id="btnSubmitM3u" type="submit" class="btn-primary">Importar Lista M3U</button>
     </form>
 
     <div id="tabCfg" class="form-col hidden">
@@ -304,23 +316,50 @@
         return 'LIVE';
       }
 
-      async function httpGetText(url) {
+      function withTimeout(promise, ms, label) {
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error((label || 'Conexão') + ' demorou mais de ' + Math.round(ms / 1000) + 's.')), ms);
+          promise.then(
+            (val) => { clearTimeout(timer); resolve(val); },
+            (err) => { clearTimeout(timer); reject(err); }
+          );
+        });
+      }
+
+      async function httpGetText(url, timeoutMs) {
+        const limit = timeoutMs || 18000;
+        const headers = { 'User-Agent': state.cfg.ua || 'IPTVSmartersPro', 'Accept': '*/*' };
+
         try {
           const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
           if (cap && typeof cap.get === 'function') {
-            const res = await cap.get({
-              url: url,
-              headers: { 'User-Agent': state.cfg.ua || 'IPTVSmartersPro', 'Accept': '*/*' },
-              responseType: 'text'
-            });
-            if (res && res.status >= 200 && res.status < 300 && res.data) {
+            const res = await withTimeout(
+              cap.get({ url: url, headers: headers, responseType: 'text' }),
+              limit,
+              'Servidor'
+            );
+            if (res && res.status >= 200 && res.status < 300 && res.data != null) {
               return typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
             }
           }
-        } catch (_e) {}
-        const r = await fetch(url, { cache: 'no-store' });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return await r.text();
+        } catch (_capErr) {}
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const fetchPromise = fetch(url, {
+          cache: 'no-store',
+          headers: headers,
+          signal: controller ? controller.signal : undefined
+        }).then(async (r) => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return await r.text();
+        });
+
+        try {
+          return await withTimeout(fetchPromise, limit, 'Servidor');
+        } catch (err) {
+          if (controller) controller.abort();
+          throw err;
+        }
       }
 
       function parseM3U(text) {
@@ -351,33 +390,47 @@
         return out;
       }
 
+      function safeParseJsonArray(raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_e) {
+          return [];
+        }
+      }
+
       async function loadXtream(host, user, pass, label) {
         const base = host.trim().replace(/\/+$/, '');
-        const u = encodeURIComponent(user.trim());
-        const p = encodeURIComponent(pass.trim());
-        const auth = JSON.parse(await httpGetText(base + '/player_api.php?username=' + u + '&password=' + p));
+        const rawUser = user.trim();
+        const rawPass = pass.trim();
+        const u = encodeURIComponent(rawUser);
+        const p = encodeURIComponent(rawPass);
+
+        setBanner('Validando conta no servidor Xtream...', 'info');
+        const authRaw = await httpGetText(base + '/player_api.php?username=' + u + '&password=' + p, 15000);
+        let auth = null;
+        try {
+          auth = JSON.parse(authRaw);
+        } catch (_e) {
+          throw new Error('Resposta inválida do servidor (não retornou JSON).');
+        }
         if (!auth || !auth.user_info || String(auth.user_info.auth) === '0') {
-          throw new Error('Usuário ou senha Xtream inválidos.');
+          throw new Error('Usuário ou senha Xtream inválidos ou conta expirada.');
         }
 
-        const [liveCatsRaw, liveStreamsRaw, vodCatsRaw, vodStreamsRaw] = await Promise.all([
-          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_live_categories').catch(() => '[]'),
-          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_live_streams').catch(() => '[]'),
-          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_vod_categories').catch(() => '[]'),
-          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_vod_streams').catch(() => '[]')
+        const list = [];
+
+        setBanner('Baixando canais ao vivo...', 'info');
+        const [liveCatsRaw, liveStreamsRaw] = await Promise.all([
+          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_live_categories', 15000).catch(() => '[]'),
+          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_live_streams', 20000).catch(() => '[]')
         ]);
 
-        const liveCats = JSON.parse(liveCatsRaw) || [];
-        const liveStreams = JSON.parse(liveStreamsRaw) || [];
-        const vodCats = JSON.parse(vodCatsRaw) || [];
-        const vodStreams = JSON.parse(vodStreamsRaw) || [];
-
+        const liveCats = safeParseJsonArray(liveCatsRaw);
+        const liveStreams = safeParseJsonArray(liveStreamsRaw);
         const lMap = new Map();
-        liveCats.forEach((c) => { if (c.category_id) lMap.set(String(c.category_id), c.category_name || 'TV Ao Vivo'); });
-        const vMap = new Map();
-        vodCats.forEach((c) => { if (c.category_id) vMap.set(String(c.category_id), c.category_name || 'Filmes'); });
+        liveCats.forEach((c) => { if (c && c.category_id) lMap.set(String(c.category_id), c.category_name || 'TV Ao Vivo'); });
 
-        const list = [];
         liveStreams.forEach((s, i) => {
           const ext = s.container_extension || 'm3u8';
           list.push({
@@ -385,10 +438,30 @@
             name: s.name || ('Canal ' + (i + 1)),
             group: lMap.get(String(s.category_id)) || 'TV Ao Vivo',
             logo: s.stream_icon || '',
-            url: base + '/live/' + user.trim() + '/' + pass.trim() + '/' + s.stream_id + '.' + ext,
+            url: base + '/live/' + rawUser + '/' + rawPass + '/' + s.stream_id + '.' + ext,
             media: 'LIVE'
           });
         });
+
+        setBanner('Baixando filmes e séries...', 'info');
+        const [vodCatsRaw, vodStreamsRaw, seriesCatsRaw, seriesListRaw] = await Promise.all([
+          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_vod_categories', 12000).catch(() => '[]'),
+          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_vod_streams', 20000).catch(() => '[]'),
+          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_series_categories', 12000).catch(() => '[]'),
+          httpGetText(base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_series', 20000).catch(() => '[]')
+        ]);
+
+        const vodCats = safeParseJsonArray(vodCatsRaw);
+        const vodStreams = safeParseJsonArray(vodStreamsRaw);
+        const seriesCats = safeParseJsonArray(seriesCatsRaw);
+        const seriesList = safeParseJsonArray(seriesListRaw);
+
+        const vMap = new Map();
+        vodCats.forEach((c) => { if (c && c.category_id) vMap.set(String(c.category_id), c.category_name || 'Filmes'); });
+
+        const sMap = new Map();
+        seriesCats.forEach((c) => { if (c && c.category_id) sMap.set(String(c.category_id), c.category_name || 'Séries'); });
+
         vodStreams.forEach((m, i) => {
           const ext = m.container_extension || 'mp4';
           const grp = vMap.get(String(m.category_id)) || 'Filmes';
@@ -397,11 +470,25 @@
             name: m.name || ('Filme ' + (i + 1)),
             group: grp,
             logo: m.stream_icon || '',
-            url: base + '/movie/' + user.trim() + '/' + pass.trim() + '/' + m.stream_id + '.' + ext,
+            url: base + '/movie/' + rawUser + '/' + rawPass + '/' + m.stream_id + '.' + ext,
             media: classify(m.name, grp, '') === 'SERIES' ? 'SERIES' : 'MOVIE'
           });
         });
-        return { list: list, label: label.trim() || ('Xtream (' + user.trim() + ')') };
+
+        seriesList.forEach((sr, i) => {
+          const sid = sr.series_id || i;
+          const grp = sMap.get(String(sr.category_id)) || 'Séries';
+          list.push({
+            id: 'xs_' + sid,
+            name: sr.name || ('Série ' + (i + 1)),
+            group: grp,
+            logo: sr.cover || sr.stream_icon || '',
+            url: base + '/series/' + rawUser + '/' + rawPass + '/' + sid + '.mp4',
+            media: 'SERIES'
+          });
+        });
+
+        return { list: list, label: (label || '').trim() || ('Xtream (' + rawUser + ')') };
       }
 
       async function playItem(item, forceWeb) {
@@ -493,7 +580,7 @@
         }
         el('empty').classList.add('hidden');
 
-        filtered.slice(0, 300).forEach((item) => {
+        filtered.slice(0, 300).forEach((item, idx) => {
           const isFav = state.favs.has(item.id);
           const isAct = state.active && state.active.id === item.id;
 
@@ -529,6 +616,13 @@
             const left = document.createElement('div');
             left.className = 'item-left';
 
+            if (item.media === 'LIVE') {
+              const num = document.createElement('span');
+              num.className = 'ch-num';
+              num.textContent = String(idx + 1);
+              left.appendChild(num);
+            }
+
             const thumb = document.createElement('div');
             thumb.className = 'thumb';
             if (item.logo) {
@@ -548,6 +642,18 @@
             left.appendChild(thumb);
             left.appendChild(info);
 
+            const rightBox = document.createElement('div');
+            rightBox.style.display = 'flex';
+            rightBox.style.alignItems = 'center';
+            rightBox.style.gap = '6px';
+
+            if (item.media === 'LIVE') {
+              const liveBadge = document.createElement('span');
+              liveBadge.className = 'live-pill';
+              liveBadge.textContent = 'LIVE';
+              rightBox.appendChild(liveBadge);
+            }
+
             const fav = document.createElement('button');
             fav.type = 'button';
             fav.className = 'fav-btn' + (isFav ? ' on' : '');
@@ -559,9 +665,10 @@
               localStorage.setItem(KEYS.FAV, JSON.stringify(Array.from(state.favs)));
               renderList();
             };
+            rightBox.appendChild(fav);
 
             card.appendChild(left);
-            card.appendChild(fav);
+            card.appendChild(rightBox);
             list.appendChild(card);
           }
         });
@@ -597,25 +704,32 @@
 
       el('formXtream').onsubmit = async (e) => {
         e.preventDefault();
+        const btn = el('btnSubmitXtream');
+        btn.disabled = true;
         try {
-          setBanner('Carregando lista Xtream...', 'info');
           const res = await loadXtream(el('xtHost').value, el('xtUser').value, el('xtPass').value, el('xtLabel').value);
-          if (!res.list.length) throw new Error('Nenhum item encontrado.');
+          if (!res.list.length) throw new Error('Nenhum canal ou filme retornado pelo servidor.');
           state.items = res.list;
           state.cfg.label = res.label;
-          localStorage.setItem(KEYS.CH, JSON.stringify(state.items));
-          localStorage.setItem(KEYS.CFG, JSON.stringify(state.cfg));
+          try {
+            localStorage.setItem(KEYS.CH, JSON.stringify(state.items));
+            localStorage.setItem(KEYS.CFG, JSON.stringify(state.cfg));
+          } catch (_storageErr) {}
           renderCats();
           renderList();
           el('setupPanel').classList.add('hidden');
           setBanner(res.list.length + ' itens carregados.', 'success');
         } catch (err) {
-          setBanner('Erro: ' + err.message, 'error');
+          setBanner('Erro: ' + (err && err.message ? err.message : 'Falha ao conectar'), 'error');
+        } finally {
+          btn.disabled = false;
         }
       };
 
       el('formM3u').onsubmit = async (e) => {
         e.preventDefault();
+        const btn = el('btnSubmitM3u');
+        btn.disabled = true;
         try {
           let txt = '';
           let lbl = 'Lista M3U';
@@ -623,7 +737,7 @@
           const url = el('m3uUrl').value.trim();
           const raw = el('m3uRaw').value.trim();
           if (file) { txt = await file.text(); lbl = file.name; }
-          else if (url) { setBanner('Baixando lista M3U...', 'info'); txt = await httpGetText(url); lbl = 'M3U Link'; }
+          else if (url) { setBanner('Baixando lista M3U...', 'info'); txt = await httpGetText(url, 20000); lbl = 'M3U Link'; }
           else if (raw) { txt = raw; }
           else throw new Error('Informe link, arquivo ou texto M3U.');
 
@@ -631,14 +745,18 @@
           if (!parsed.length) throw new Error('Nenhum canal válido na lista.');
           state.items = parsed;
           state.cfg.label = lbl;
-          localStorage.setItem(KEYS.CH, JSON.stringify(state.items));
-          localStorage.setItem(KEYS.CFG, JSON.stringify(state.cfg));
+          try {
+            localStorage.setItem(KEYS.CH, JSON.stringify(state.items));
+            localStorage.setItem(KEYS.CFG, JSON.stringify(state.cfg));
+          } catch (_storageErr) {}
           renderCats();
           renderList();
           el('setupPanel').classList.add('hidden');
           setBanner(parsed.length + ' itens importados.', 'success');
         } catch (err) {
-          setBanner('Erro: ' + err.message, 'error');
+          setBanner('Erro: ' + (err && err.message ? err.message : 'Falha ao importar'), 'error');
+        } finally {
+          btn.disabled = false;
         }
       };
 
