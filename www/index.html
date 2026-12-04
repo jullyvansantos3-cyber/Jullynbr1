@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#06080f" />
   <title>jullynbr — IPTV &amp; Cinema Stream</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
   <style>
     :root {
       --bg: #06080f;
@@ -18,11 +20,8 @@
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      min-height: 100dvh;
-      background: var(--bg);
-      color: var(--text);
+      margin: 0; padding: 0; min-height: 100dvh;
+      background: var(--bg); color: var(--text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow-x: hidden;
     }
@@ -30,8 +29,7 @@
     header {
       position: sticky; top: 0; z-index: 30;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 12px 16px;
-      background: rgba(6, 8, 15, 0.95);
+      padding: 12px 16px; background: rgba(6, 8, 15, 0.95);
       border-bottom: 1px solid var(--border);
     }
     .brand { display: flex; align-items: center; gap: 10px; }
@@ -60,7 +58,7 @@
       color: #fff; border: none; border-radius: 10px;
       padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
-    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary:disabled { opacity: 0.6; }
     .btn-secondary {
       background: var(--card); color: var(--text); border: 1px solid var(--border);
       border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -77,13 +75,13 @@
     video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
     .overlay {
       position: absolute; inset: 0;
-      background: rgba(6, 8, 15, 0.86);
+      background: rgba(6, 8, 15, 0.88);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: 16px; text-align: center;
     }
     .overlay.hidden { display: none; }
     .overlay-title { font-size: 14px; font-weight: 700; margin: 0; }
-    .overlay-msg { font-size: 12px; color: var(--muted); margin: 6px 0 0; max-width: 280px; }
+    .overlay-msg { font-size: 12px; color: var(--muted); margin: 6px 0 0; max-width: 290px; }
     .overlay-btns { display: none; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
     .overlay-btns.show { display: flex; }
     .now-bar {
@@ -138,7 +136,6 @@
     }
     .sec-head h2 { margin: 0; font-size: 14px; font-weight: 800; }
     .sec-head span { font-size: 11px; color: var(--muted); }
-    /* Lista compacta estilo Televizo */
     .list-grid { display: flex; flex-direction: column; gap: 6px; }
     .list-grid.poster-mode { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .item-card {
@@ -177,6 +174,18 @@
     .fav-btn.on { color: #fbbf24; }
     .empty { text-align: center; padding: 42px 16px; color: var(--muted); font-size: 13px; }
     .empty.hidden { display: none; }
+    /* Modal de Episódios da Série */
+    .ep-modal {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(6, 8, 15, 0.96);
+      display: none; flex-direction: column;
+    }
+    .ep-modal.open { display: flex; }
+    .ep-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+    }
+    .ep-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
     nav.bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
       display: grid; grid-template-columns: repeat(4, 1fr);
@@ -220,7 +229,7 @@
       <div id="overlayBtns" class="overlay-btns">
         <button id="btnExo" type="button" class="btn-primary">ExoPlayer</button>
         <button id="btnEngine" type="button" class="btn-secondary">Trocar Motor</button>
-        <a id="btnVlc" href="#" class="btn-secondary" style="text-decoration:none;">Abrir VLC</a>
+        <button id="btnExternal" type="button" class="btn-secondary">Abrir VLC / Externo</button>
       </div>
     </div>
   </div>
@@ -286,6 +295,15 @@
     <div id="empty" class="empty">Nenhum item nesta aba. Toque em <strong>+ Lista</strong> para adicionar sua lista.</div>
   </main>
 
+  <!-- Modal de Episódios para Séries Xtream -->
+  <div id="epModal" class="ep-modal">
+    <div class="ep-head">
+      <strong id="epModalTitle" style="font-size:14px;">Episódios</strong>
+      <button id="btnCloseEp" type="button" class="btn-secondary">Fechar ✕</button>
+    </div>
+    <div id="epBody" class="ep-body"></div>
+  </div>
+
   <nav class="bottom-nav">
     <button type="button" data-media="LIVE" class="nav-btn active"><span>📡</span><span>TV Ao Vivo</span></button>
     <button type="button" data-media="MOVIE" class="nav-btn"><span>🎬</span><span>Filmes</span></button>
@@ -295,9 +313,11 @@
 
   <script>
     (function () {
-      const KEYS = { CH: 'jn_ch_v3', FAV: 'jn_fav_v3', CFG: 'jn_cfg_v3' };
+      const KEYS = { CH: 'jn_ch_v4', FAV: 'jn_fav_v4', CFG: 'jn_cfg_v4', XT: 'jn_xt_v4' };
       const state = {
         items: [], favs: new Set(), media: 'LIVE', cat: 'ALL', q: '', active: null,
+        webEngine: 'HLS', hls: null, mpegts: null,
+        xt: null,
         cfg: { ua: 'IPTVSmartersPro', label: '' }
       };
       const el = (id) => document.getElementById(id);
@@ -329,15 +349,10 @@
       async function httpGetText(url, timeoutMs) {
         const limit = timeoutMs || 18000;
         const headers = { 'User-Agent': state.cfg.ua || 'IPTVSmartersPro', 'Accept': '*/*' };
-
         try {
           const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
           if (cap && typeof cap.get === 'function') {
-            const res = await withTimeout(
-              cap.get({ url: url, headers: headers, responseType: 'text' }),
-              limit,
-              'Servidor'
-            );
+            const res = await withTimeout(cap.get({ url: url, headers: headers, responseType: 'text' }), limit, 'Servidor');
             if (res && res.status >= 200 && res.status < 300 && res.data != null) {
               return typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
             }
@@ -408,15 +423,13 @@
 
         setBanner('Validando conta no servidor Xtream...', 'info');
         const authRaw = await httpGetText(base + '/player_api.php?username=' + u + '&password=' + p, 15000);
-        let auth = null;
-        try {
-          auth = JSON.parse(authRaw);
-        } catch (_e) {
-          throw new Error('Resposta inválida do servidor (não retornou JSON).');
-        }
+        const auth = JSON.parse(authRaw);
         if (!auth || !auth.user_info || String(auth.user_info.auth) === '0') {
           throw new Error('Usuário ou senha Xtream inválidos ou conta expirada.');
         }
+
+        state.xt = { base: base, user: rawUser, pass: rawPass };
+        try { localStorage.setItem(KEYS.XT, JSON.stringify(state.xt)); } catch (_e) {}
 
         const list = [];
 
@@ -471,7 +484,7 @@
             group: grp,
             logo: m.stream_icon || '',
             url: base + '/movie/' + rawUser + '/' + rawPass + '/' + m.stream_id + '.' + ext,
-            media: classify(m.name, grp, '') === 'SERIES' ? 'SERIES' : 'MOVIE'
+            media: 'MOVIE'
           });
         });
 
@@ -480,10 +493,11 @@
           const grp = sMap.get(String(sr.category_id)) || 'Séries';
           list.push({
             id: 'xs_' + sid,
+            seriesId: String(sid),
             name: sr.name || ('Série ' + (i + 1)),
             group: grp,
             logo: sr.cover || sr.stream_icon || '',
-            url: base + '/series/' + rawUser + '/' + rawPass + '/' + sid + '.mp4',
+            url: '',
             media: 'SERIES'
           });
         });
@@ -491,42 +505,146 @@
         return { list: list, label: (label || '').trim() || ('Xtream (' + rawUser + ')') };
       }
 
+      async function openSeriesEpisodes(item) {
+        if (!state.xt || !item.seriesId) {
+          setBanner('Recarregue a lista Xtream para abrir os episódios desta série.', 'error');
+          el('setupPanel').classList.remove('hidden');
+          return;
+        }
+        el('epModalTitle').textContent = item.name;
+        el('epBody').innerHTML = '<div style="padding:20px;text-align:center;color:#94a3b8;">Carregando episódios...</div>';
+        el('epModal').classList.add('open');
+
+        try {
+          const u = encodeURIComponent(state.xt.user);
+          const p = encodeURIComponent(state.xt.pass);
+          const infoUrl = state.xt.base + '/player_api.php?username=' + u + '&password=' + p + '&action=get_series_info&series_id=' + encodeURIComponent(item.seriesId);
+          const raw = await httpGetText(infoUrl, 15000);
+          const data = JSON.parse(raw);
+          const episodesBySeason = (data && data.episodes) || {};
+          const episodes = [];
+
+          Object.keys(episodesBySeason).forEach((seasonKey) => {
+            const arr = episodesBySeason[seasonKey];
+            if (Array.isArray(arr)) {
+              arr.forEach((ep) => {
+                const ext = ep.container_extension || 'mp4';
+                episodes.push({
+                  id: 'ep_' + ep.id,
+                  name: item.name + ' - T' + seasonKey + 'E' + (ep.episode_num || '') + (ep.title ? ' • ' + ep.title : ''),
+                  group: 'Temporada ' + seasonKey,
+                  logo: item.logo || '',
+                  url: state.xt.base + '/series/' + state.xt.user + '/' + state.xt.pass + '/' + ep.id + '.' + ext,
+                  media: 'MOVIE'
+                });
+              });
+            }
+          });
+
+          if (!episodes.length) {
+            el('epBody').innerHTML = '<div style="padding:20px;text-align:center;color:#fda4af;">Nenhum episódio encontrado para esta série.</div>';
+            return;
+          }
+
+          el('epBody').innerHTML = '';
+          episodes.forEach((epItem) => {
+            const row = document.createElement('div');
+            row.className = 'item-card';
+            row.innerHTML = '<div class="item-left"><div class="thumb">▶</div><div style="min-width:0"><div class="item-title">' + epItem.name + '</div><div class="item-sub">' + epItem.group + '</div></div></div>';
+            row.onclick = () => {
+              el('epModal').classList.remove('open');
+              playItem(epItem, false);
+            };
+            el('epBody').appendChild(row);
+          });
+        } catch (err) {
+          el('epBody').innerHTML = '<div style="padding:20px;text-align:center;color:#fda4af;">Erro ao carregar episódios: ' + err.message + '</div>';
+        }
+      }
+
+      function stopWebEngines() {
+        if (state.hls) { try { state.hls.destroy(); } catch (_e) {} state.hls = null; }
+        if (state.mpegts) {
+          try { state.mpegts.pause(); state.mpegts.unload(); state.mpegts.detachMediaElement(); state.mpegts.destroy(); } catch (_e) {}
+          state.mpegts = null;
+        }
+      }
+
       async function playItem(item, forceWeb) {
-        if (!item || !item.url) return;
+        if (!item) return;
+
+        if (item.media === 'SERIES' && item.seriesId && !item.url) {
+          openSeriesEpisodes(item);
+          return;
+        }
+        if (!item.url) return;
+
         state.active = item;
         el('nowName').textContent = item.name;
         el('nowGroup').textContent = item.group || '';
-        el('btnVlc').href = 'intent://' + item.url.replace(/^https?:\/\//i, '') + '#Intent;scheme=' + (item.url.startsWith('https://') ? 'https' : 'http') + ';type=video/*;end';
+        renderList();
 
         const exo = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ExoPlayer;
         if (!forceWeb && exo && typeof exo.playStream === 'function') {
           try {
+            stopWebEngines();
             el('overlay').classList.remove('hidden');
-            el('overlayTitle').textContent = 'Abrindo no ExoPlayer...';
+            el('overlayTitle').textContent = 'Abrindo ExoPlayer...';
             el('overlayMsg').textContent = item.name;
             el('overlayBtns').classList.remove('show');
             await exo.playStream({ url: item.url, title: item.name, userAgent: state.cfg.ua || 'IPTVSmartersPro' });
-            el('overlayTitle').textContent = 'Reproduzindo no ExoPlayer';
+            el('overlayTitle').textContent = 'ExoPlayer ativo';
             el('overlayMsg').textContent = item.name;
             el('overlayBtns').classList.add('show');
-            renderList();
             return;
-          } catch (_e) {}
+          } catch (exoErr) {
+            el('overlayTitle').textContent = 'ExoPlayer falhou, tentando motor web...';
+            el('overlayMsg').textContent = String(exoErr && exoErr.message ? exoErr.message : '');
+          }
         }
 
+        stopWebEngines();
         const vid = el('video');
         el('overlay').classList.remove('hidden');
-        el('overlayTitle').textContent = 'Carregando...';
+        el('overlayTitle').textContent = 'Carregando (' + state.webEngine + ')...';
         el('overlayMsg').textContent = item.name;
         el('overlayBtns').classList.remove('show');
-        vid.src = item.url;
-        vid.load();
-        vid.play().then(() => el('overlay').classList.add('hidden')).catch(() => {
-          el('overlayTitle').textContent = 'Toque para tentar novamente';
-          el('overlayMsg').textContent = 'Você também pode abrir no ExoPlayer ou VLC.';
-          el('overlayBtns').classList.add('show');
-        });
-        renderList();
+
+        if (state.webEngine === 'HLS' && window.Hls && window.Hls.isSupported() && !/\.(mp4|mkv|avi)(\?.*)?$/i.test(item.url)) {
+          const hls = new window.Hls({ enableWorker: true });
+          state.hls = hls;
+          hls.loadSource(item.url);
+          hls.attachMedia(vid);
+          hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            el('overlay').classList.add('hidden');
+            vid.play().catch(() => {});
+          });
+          hls.on(window.Hls.Events.ERROR, (_e, data) => {
+            if (data && data.fatal) {
+              el('overlayTitle').textContent = 'Não abriu no motor HLS';
+              el('overlayMsg').textContent = 'Toque em ExoPlayer, Trocar Motor ou Abrir VLC / Externo.';
+              el('overlayBtns').classList.add('show');
+            }
+          });
+        } else if (state.webEngine === 'MPEGTS' && window.mpegts && window.mpegts.getFeatureList().mseLivePlayback) {
+          const p = window.mpegts.createPlayer({ type: 'mpegts', isLive: item.media === 'LIVE', url: item.url });
+          state.mpegts = p;
+          p.attachMediaElement(vid);
+          p.load();
+          p.play().then(() => el('overlay').classList.add('hidden')).catch(() => {
+            el('overlayTitle').textContent = 'Não abriu no motor TS';
+            el('overlayMsg').textContent = 'Tente ExoPlayer ou Abrir VLC / Externo.';
+            el('overlayBtns').classList.add('show');
+          });
+        } else {
+          vid.src = item.url;
+          vid.load();
+          vid.play().then(() => el('overlay').classList.add('hidden')).catch(() => {
+            el('overlayTitle').textContent = 'Toque para tentar novamente';
+            el('overlayMsg').textContent = 'Você também pode abrir no ExoPlayer ou VLC.';
+            el('overlayBtns').classList.add('show');
+          });
+        }
       }
 
       function getTabItems() {
@@ -680,6 +798,7 @@
         if (el('searchBox').classList.contains('open')) el('searchInput').focus();
       };
       el('searchInput').oninput = (e) => { state.q = e.target.value || ''; renderList(); };
+      el('btnCloseEp').onclick = () => el('epModal').classList.remove('open');
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.onclick = () => {
@@ -772,13 +891,39 @@
         state.active = null;
         localStorage.removeItem(KEYS.CH);
         localStorage.removeItem(KEYS.FAV);
+        localStorage.removeItem(KEYS.XT);
         renderCats();
         renderList();
         setBanner('Dados limpos.', 'info');
       };
 
-      el('btnExo').onclick = () => { if (state.active) playItem(state.active, false); };
-      el('btnEngine').onclick = () => { if (state.active) playItem(state.active, true); };
+      el('btnExo').onclick = () => {
+        if (!state.active) return;
+        const exo = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ExoPlayer;
+        if (!exo) {
+          el('overlayTitle').textContent = 'Plugin ExoPlayer não encontrado neste APK';
+          el('overlayMsg').textContent = 'Gere e instale o APK atualizado pelo GitHub Actions.';
+          return;
+        }
+        playItem(state.active, false);
+      };
+
+      el('btnEngine').onclick = () => {
+        if (!state.active) return;
+        const order = ['HLS', 'MPEGTS', 'NATIVE'];
+        state.webEngine = order[(order.indexOf(state.webEngine) + 1) % order.length];
+        playItem(state.active, true);
+      };
+
+      el('btnExternal').onclick = async () => {
+        if (!state.active || !state.active.url) return;
+        const exo = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ExoPlayer;
+        if (exo && typeof exo.openExternal === 'function') {
+          try { await exo.openExternal({ url: state.active.url }); return; } catch (_e) {}
+        }
+        window.location.href = 'intent://' + state.active.url.replace(/^https?:\/\//i, '') + '#Intent;scheme=' + (state.active.url.startsWith('https://') ? 'https' : 'http') + ';type=video/*;end';
+      };
+
       el('btnSwitchEngine').onclick = () => { if (state.active) playItem(state.active, false); };
       el('btnFull').onclick = () => { if (state.active) playItem(state.active, false); };
 
@@ -786,6 +931,7 @@
         const c = JSON.parse(localStorage.getItem(KEYS.CFG) || '{}');
         state.cfg = Object.assign({}, state.cfg, c);
         el('cfgUa').value = state.cfg.ua || 'IPTVSmartersPro';
+        state.xt = JSON.parse(localStorage.getItem(KEYS.XT) || 'null');
         state.favs = new Set(JSON.parse(localStorage.getItem(KEYS.FAV) || '[]'));
         const saved = JSON.parse(localStorage.getItem(KEYS.CH) || '[]');
         if (Array.isArray(saved) && saved.length) {
